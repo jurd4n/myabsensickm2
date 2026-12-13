@@ -1,38 +1,21 @@
-# Absensi CKM2
+# Absensi CKM2 (versi VS Code)
 
-Aplikasi web absensi sekolah (**Hadir · Izin · SDC · Sakit · Alfa**) yang ringan, responsif, dan siap dijalankan langsung melalui **GitHub Pages** tanpa memerlukan server backend.
+Aplikasi absensi sekolah: status Hadir, Izin, SDC, Sakit, Alfa; kelas dan murid; scan barcode (scanner USB atau kamera HP); impor murid dari CSV; laporan harian, mingguan, bulanan, rentang tanggal; PDF; login username dan password.
 
-## Fitur Utama
+## Cara menjalankan
+1. Buka folder ini di VS Code.
+2. Pasang ekstensi **Live Server** (Ritwick Dey), lalu klik kanan `index.html` > **Open with Live Server**.
+3. Buka alamat yang muncul (mis. `http://127.0.0.1:5500`). Kamera HP butuh `localhost` atau HTTPS, jadi jangan buka lewat `file://`.
 
-- **Absensi Harian & Scan Barcode**: Catat kehadiran lewat tombol status, scanner barcode USB, atau kamera HP (menggunakan `html5-qrcode`). Mendukung mode **Masuk** dan **Pulang**.
-- **Kelola Kelas & Murid**: Tambah kelas, tambah murid satuan, atau impor banyak murid sekaligus dari file CSV / tempel langsung dari Excel.
-- **Laporan & Unduh PDF**: Rekap harian, mingguan, bulanan, maupun rentang tanggal tertentu beserta persentase tiap status dan tombol **Unduh PDF** (`jsPDF` + `autoTable`).
-- **Manajemen Akun**: Login dengan hashing password (`PBKDF2` + kode pemulihan) dengan peran **Admin** dan **Guru**.
+Tanpa Live Server, bisa juga: `python -m http.server 8000` lalu buka `http://localhost:8000`.
 
-## Struktur File
+## Struktur
+- `index.html` : kerangka halaman
+- `style.css` : tampilan
+- `app.js` : seluruh logika (absensi, laporan, PDF, login, impor CSV)
 
-- `index.html` — Aplikasi utama (HTML, CSS, dan JavaScript dalam satu file).
-- `.nojekyll` — Memastikan GitHub Pages menyajikan file statis apa adanya tanpa proses Jekyll.
-- `.gitignore` — Mengabaikan file sistem/editor yang tidak perlu di-commit.
-- `README.md` — Dokumentasi repositori.
-
-## Cara Upload ke GitHub & Aktifkan GitHub Pages
-
-1. Buat repositori baru di [GitHub](https://github.com/new) (misalnya `absensi-ckm2`).
-2. Ekstrak seluruh isi file ZIP ini, lalu upload semua file (`index.html`, `README.md`, `.nojekyll`, `.gitignore`) ke branch `main`.
-   - Bisa langsung lewat web GitHub (**Add file → Upload files**), atau lewat Git CLI:
-     ```bash
-     git init
-     git add .
-     git commit -m "Initial commit: Absensi CKM2"
-     git branch -M main
-     git remote add origin https://github.com/USERNAME/absensi-ckm2.git
-     git push -u origin main
-     ```
-3. Buka **Settings → Pages** di repositori GitHub Anda.
-4. Pada bagian **Build and deployment**, pilih **Source: Deploy from a branch**, lalu pilih branch `main` dan folder `/ (root)`, kemudian klik **Save**.
-5. Setelah 1–2 menit, aplikasi dapat diakses di `https://USERNAME.github.io/absensi-ckm2/`.
-
-> **Catatan Penyimpanan & Kamera:**
-> - GitHub Pages menyediakan **HTTPS** secara otomatis sehingga fitur **kamera HP** untuk scan barcode dapat berjalan di browser.
-> - Saat dijalankan di GitHub Pages (tanpa backend cloud), aplikasi berjalan dalam **Mode Lokal** yang menyimpan data kelas, murid, absensi, dan akun di `localStorage` masing-masing browser/perangkat.
+## Catatan penting
+- Versi ini berjalan **mode lokal**: data (kelas, murid, absensi, akun) tersimpan di `localStorage` browser dan **tidak tersinkron antar guru**. Sinkron antar guru hanya aktif pada versi yang berjalan di claude.ai (memakai `window.claude`), kode untuk itu tetap ada di `app.js` dan tidak aktif di luar claude.ai.
+- Hapus data browser = data hilang. Untuk sinkron antar perangkat di luar claude.ai, butuh backend sendiri (mis. Firebase, Supabase, atau server Node/PHP); bagian penyimpanan ada di fungsi `putItem`, `rmItem`, `putAtt`, `purge`.
+- Login memeriksa password di browser (hash PBKDF2). Cukup untuk memisahkan peran, bukan pengaman setingkat server.
+- Library dimuat dari CDN (html5-qrcode, jsPDF, jsPDF-AutoTable), jadi perlu internet saat pertama dibuka.

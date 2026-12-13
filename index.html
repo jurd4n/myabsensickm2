@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Absensi CKM2</title>
+<meta name="claude:search" content="Aplikasi absensi sekolah CKM2 yang tersinkron antar guru. Kelola kelas dan murid, catat hadir, izin, SDC, sakit, alfa lewat tombol, scanner barcode, atau kamera HP. Laporan harian, mingguan, bulanan dengan persentase tiap status dan unduhan PDF.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="login"><div class="lg"><div class="logo">📋</div><h2>Absensi CKM2</h2><p class="mu" id="lgMsg">Menyiapkan…</p>
+<div id="lgUser" hidden><img id="lgAv" alt=""><div><b id="lgName"></b><div class="mu" id="lgRole"></div></div></div>
+<div id="lgForm" hidden><input id="lgU" placeholder="Username" autocomplete="username"><input id="lgP" type="password" placeholder="Password" autocomplete="current-password"><button id="lgGo" class="pr">Masuk</button><button id="lgForgot" class="lk">Lupa password?</button><button id="lgReset" class="lk" hidden>Reset akun (khusus pemilik)</button></div>
+<div id="lgSetup" hidden><input id="sName" placeholder="Nama lengkap admin"><input id="sU" placeholder="Username (huruf kecil/angka)" autocomplete="username"><input id="sP" type="password" placeholder="Password (min. 6 karakter)" autocomplete="new-password"><button id="sGo" class="pr">Buat akun admin</button></div>
+<div id="lgForgotBox" hidden><div class="mu" style="margin-top:10px">Masukkan username, kode pemulihan dari admin, dan password baru.</div><input id="fU" placeholder="Username" autocomplete="username"><input id="fC" placeholder="Kode pemulihan (XXXX-XXXX-XXXX)" autocomplete="off"><input id="fP" type="password" placeholder="Password baru (min. 6 karakter)" autocomplete="new-password"><button id="fGo" class="pr">Setel password baru</button><button id="fBack">Kembali</button></div>
+<div id="lgCodeBox" hidden><div class="mu" style="margin-top:10px">Catat kode pemulihan ini. Kode hanya tampil sekali dan dipakai kalau Anda lupa password.</div><div id="lgCode" style="font:700 22px/1.4 monospace;letter-spacing:1px;background:var(--soft);border-radius:12px;padding:12px;margin-top:10px;user-select:all"></div><button id="lgCodeOk" class="pr">Saya sudah mencatat, lanjut</button></div>
+<div id="lgResetBox" hidden><div class="mu" id="rInfo" style="margin-top:10px"></div>
+<div id="rCloud"><input id="rU" placeholder="Username yang direset (atau admin baru)"><input id="rN" placeholder="Nama (hanya untuk akun baru)"><input id="rP" type="password" placeholder="Password baru (min. 6 karakter)" autocomplete="new-password"><button id="rGo" class="pr">Setel password baru</button></div>
+<button id="rLocal" class="dg" hidden>Hapus semua akun lokal</button><button id="rBack">Kembali</button></div>
+<div class="mu" id="lgErr" style="color:#e11d48;margin-top:8px"></div></div></div>
+<header><div><h1>Absensi CKM2</h1><small>Hadir · Izin · SDC · Sakit · Alfa</small></div><span id="badge">Menyambungkan…</span><button id="lgOut" hidden>Keluar</button></header>
+<nav><button data-t="abs" class="on">Absensi</button><button data-t="mur">Kelas &amp; Murid</button><button data-t="lap">Laporan</button></nav>
+<main>
+<section id="abs" class="sec on">
+<div class="card"><div class="row"><select id="aKelas"></select><input type="date" id="aTgl"></div></div>
+<div class="card">
+<h3>Scan barcode</h3>
+<div class="row"><select id="scanMode"><option value="in">Scan: Masuk</option><option value="out">Scan: Pulang</option></select><input id="scanIn" placeholder="Arahkan scanner / ketik NIS lalu Enter" autocomplete="off"><button id="camBtn" class="pr">Buka kamera HP</button></div>
+<div class="mu" style="margin-top:6px">Scanner USB bekerja seperti keyboard: klik kolom di atas lalu scan. Setiap scan menandai murid Hadir.</div>
+<div id="msg"></div><div id="reader"></div>
+</div>
+<div class="card">
+<div class="row" style="margin-bottom:6px"><h3 style="flex:2;margin:0" id="aInfo">Daftar murid</h3><button id="alfaRest">Sisanya Alfa</button></div>
+<div class="chips" id="aSum"></div>
+<div id="aList"></div>
+</div>
+</section>
+
+<section id="mur" class="sec">
+<div class="card" id="akunCard" hidden><h3>Akun login</h3>
+<div class="row"><input id="uName" placeholder="Nama guru"><input id="uU" placeholder="Username"><input id="uP" type="password" placeholder="Password (kosong = tidak diubah)" autocomplete="new-password"><select id="uRole"><option value="guru">Guru</option><option value="admin">Admin</option></select><button id="uAdd" class="pr">Simpan akun</button></div>
+<div class="mu" id="uErr" style="margin:6px 0"></div><div id="uList"></div></div>
+<div class="card"><h3>Tambah kelas</h3><div class="row"><input id="kNama" placeholder="Nama kelas, mis. X IPA 1"><button id="kAdd" class="pr">Tambah kelas</button></div></div>
+<div class="card"><h3>Tambah murid</h3>
+<div class="row"><select id="mKelas"></select><input id="mNama" placeholder="Nama murid"><input id="mNis" placeholder="NIS / kode barcode"><button id="mAdd" class="pr">Tambah murid</button></div>
+<div class="mu" id="mErr" style="margin-top:6px"></div></div>
+<div class="card"><h3>Impor banyak murid (CSV)</h3>
+<div class="mu">Satu murid per baris: NIS, Nama, Kelas (kolom Kelas boleh tidak ada). Pemisah koma, titik koma, atau tab. Baris pertama boleh berupa judul kolom. Tanpa kolom Kelas, murid masuk ke kelas yang dipilih di bawah. Kolom NIS di Excel sebaiknya berformat teks supaya angka 0 di depan tidak hilang.</div>
+<div class="row" style="margin-top:8px"><select id="iKelas"></select><input type="file" id="iFile" accept=".csv,.txt,text/csv,text/plain"></div>
+<textarea id="iText" rows="5" placeholder="Atau tempel di sini (bisa langsung dari Excel):&#10;06051990;Abdul Karim&#10;16112004;Akbar Triansa Putra"></textarea>
+<div class="row" style="margin-top:8px"><button id="iPrev" class="pr">Pratinjau impor</button></div>
+<div id="iOut" class="mu" style="margin-top:8px"></div></div>
+<div class="card"><div class="row" style="margin-bottom:6px"><select id="lKelas"></select><button id="kDel" class="dg">Hapus kelas ini</button></div><div id="mList"></div></div>
+</section>
+
+<section id="lap" class="sec">
+<div class="card"><div class="row"><select id="rKelas"></select><select id="rTipe"><option value="harian">Harian</option><option value="mingguan">Mingguan</option><option value="bulanan">Bulanan</option><option value="rentang">Rentang tanggal</option></select><input type="date" id="rTgl" title="Tanggal / dari"><input type="date" id="rTgl2" title="Sampai tanggal" hidden><input id="rSesi" placeholder="Sesi, mis. KELOMPOK"><button id="pdfBtn" class="pdf">Unduh PDF</button></div></div>
+<div class="card">
+<h3 id="rJudul">Laporan</h3><div id="rHead" class="rk-h"></div>
+<div class="chips" id="rSum"></div>
+<div class="wrap"><table id="rTbl"></table></div>
+<div class="mu" style="margin-top:8px">Persentase tiap status = jumlah status tersebut ÷ jumlah hari tercatat × 100. Kehadiran = Hadir + SDC.</div>
+</div>
+</section>
+</main>
+<div id="toast" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>
