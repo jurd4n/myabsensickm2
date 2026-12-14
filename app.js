@@ -88,7 +88,9 @@ function beep(ok){try{actx=actx||new (window.AudioContext||window.webkitAudioCon
 function handleCode(code){
   code=String(code).trim();if(!code)return;
   const now=Date.now();if(code===scanLast&&now-lastAt<2500)return;scanLast=code;lastAt=now;
-  const s=st.students.find(x=>x.nis===code),m=$('msg');
+  const ms=st.students.filter(x=>x.nis===code),m=$('msg');
+  let s=ms.find(x=>x.classId===$('aKelas').value)||(ms.length===1?ms[0]:null);
+  if(!s&&ms.length>1){m.style.color='#e11d48';m.textContent='NIS '+code+' ada di '+ms.length+' kelas. Pilih kelas yang sedang diabsen dulu.';beep(false);return}
   if(!s){m.style.color='#e11d48';m.textContent='Kode '+code+' tidak terdaftar';beep(false);return}
   const c=st.classes.find(x=>x.id===s.classId);
   const out=$('scanMode').value==='out',t0=$('aTgl').value;
@@ -101,11 +103,12 @@ $('scanIn').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();handleCode(e.ta
 let qr=null,camOn=false;
 async function startCam(){
   if(typeof Html5Qrcode==='undefined'){$('msg').style.color='#e11d48';$('msg').textContent='Library kamera gagal dimuat';return}
-  try{qr=new Html5Qrcode('reader');await qr.start({facingMode:'environment'},{fps:10,qrbox:{width:260,height:160}},t=>handleCode(t),()=>{});camOn=true;$('camBtn').textContent='Tutup kamera'}
+  try{qr=new Html5Qrcode('reader');await qr.start({facingMode:$('camSel').value},{fps:10,qrbox:{width:260,height:160}},t=>handleCode(t),()=>{});camOn=true;$('camBtn').textContent='Tutup kamera'}
   catch(err){$('msg').style.color='#e11d48';$('msg').textContent='Kamera tidak bisa dibuka. Izinkan akses kamera di browser.';qr=null}
 }
 async function stopCam(){if(qr&&camOn){try{await qr.stop();qr.clear()}catch(e){}}qr=null;camOn=false;$('camBtn').textContent='Buka kamera HP'}
 $('camBtn').onclick=()=>camOn?stopCam():startCam();
+$('camSel').onchange=async()=>{if(camOn){await stopCam();startCam()}};
 
 /* ---------- Kelas & Murid ---------- */
 $('kAdd').onclick=async()=>{const n=$('kNama').value.trim();if(!n)return;if(await putItem('classes',{id:uid(),name:n}))$('kNama').value=''};
@@ -122,7 +125,7 @@ $('mAdd').onclick=async()=>{
   const k=$('mKelas').value,n=$('mNama').value.trim(),c=$('mNis').value.trim(),e=$('mErr');
   if(!k){e.textContent='Tambahkan kelas dulu.';return}
   if(!n||!c){e.textContent='Nama dan NIS/kode wajib diisi.';return}
-  if(st.students.some(s=>s.nis===c)){e.textContent='NIS/kode itu sudah dipakai.';return}
+  if(st.students.some(s=>s.nis===c&&s.classId===k)){e.textContent='NIS/kode itu sudah dipakai di kelas ini.';return}
   e.textContent='';
   if(await putItem('students',{id:uid(),name:n,nis:c,classId:k})){$('mNama').value='';$('mNis').value='';$('mNama').focus()}
 };
@@ -152,15 +155,15 @@ function previewImport(){
   const h=rows[0].map(c=>c.toLowerCase());
   const fN=h.findIndex(c=>/^(nis|nisn|no\.? ?induk|kode|barcode)/.test(c)),fM=h.findIndex(c=>/^nama/.test(c)),hasH=fN>=0&&fM>=0;
   if(hasH){iN=fN;iM=fM;iK=h.findIndex(c=>/^kelas/.test(c))}
-  const tgt=$('iKelas').value,seen=new Set(st.students.map(s=>s.nis)),ok=[],skip=[],newC=new Map(),off=hasH?2:1;
+  const tgt=$('iKelas').value,seen=new Set(st.students.map(s=>s.classId+'|'+s.nis)),ok=[],skip=[],newC=new Map(),off=hasH?2:1;
   rows.slice(hasH?1:0).slice(0,1000).forEach((r,i)=>{
     const nis=(r[iN]||'').trim(),nama=(r[iM]||'').trim(),kn=iK>=0?(r[iK]||'').trim():'';
     if(!nis||!nama){skip.push('Baris '+(i+off)+': NIS atau nama kosong');return}
-    if(seen.has(nis)){skip.push(nis+' '+nama+': NIS sudah ada');return}
+    
     let cid=null;
     if(kn){const c=st.classes.find(x=>x.name.toLowerCase()===kn.toLowerCase());if(c)cid=c.id;else if(!newC.has(kn.toLowerCase()))newC.set(kn.toLowerCase(),kn)}
     else{if(!tgt){skip.push(nis+' '+nama+': belum ada kelas dipilih');return}cid=tgt}
-    seen.add(nis);ok.push({nis,nama,cid,kn});
+    const key=(cid||'new:'+kn.toLowerCase())+'|'+nis;if(seen.has(key)){skip.push(nis+' '+nama+': NIS sudah ada di kelas ini');return}seen.add(key);ok.push({nis,nama,cid,kn});
   });
   pend={ok,newC:[...newC.values()]};
   o.innerHTML=`<b>${ok.length}</b> murid siap diimpor`+(pend.newC.length?`, kelas baru: ${esc(pend.newC.join(', '))}`:'')+`. Dilewati: ${skip.length}.`
