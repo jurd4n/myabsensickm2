@@ -26,6 +26,7 @@ textarea{font:inherit;color:var(--tx);background:var(--card);border:1px solid va
 .chip{background:color-mix(in srgb,var(--c) 14%,var(--card));border:1px solid var(--c);color:var(--tx);border-radius:99px;padding:3px 10px;font-size:13px}
 .chip b{color:var(--c)}
 .kc{padding:6px 12px;border-radius:99px;font-size:13px}.kc.on{background:linear-gradient(135deg,var(--pr),#7c3aed);color:#fff;border:0}
+.btn{display:inline-block;text-align:center;text-decoration:none;padding:9px 10px;border-radius:10px;font-weight:600;color:#fff;background:linear-gradient(135deg,#16a34a,#10b981)}
 #msg{min-height:24px;font-weight:600;margin:8px 0}#reader{max-width:360px;margin:10px auto 0}
 .wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:640px}
 th,td{padding:8px 6px;border-bottom:1px solid var(--bd);text-align:center}th:first-child,td:first-child{text-align:left}

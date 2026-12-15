@@ -55,7 +55,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   if(b.dataset.t!=='abs')stopCam();renderAll();
 });
 function fillSelects(){
-  ['aKelas','mKelas','lKelas','iKelas'].forEach(id=>{
+  ['mKelas','lKelas','iKelas'].forEach(id=>{
     const el=$(id),cur=el.value;
     el.innerHTML=st.classes.length?st.classes.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join(''):'<option value="">(belum ada kelas)</option>';
     if(st.classes.some(c=>c.id===cur))el.value=cur;
@@ -66,11 +66,11 @@ function chips(tot){const T=S.reduce((p,x)=>p+tot[x],0);return T?S.map(x=>`<span
 
 /* ---------- Absensi ---------- */
 function renderAbs(){
-  const tgl=$('aTgl').value,list=inClass($('aKelas').value),r=st.rec[tgl]||{};
+  const tgl=$('aTgl').value,list=absList(),r=st.rec[tgl]||{};
   const tot={Hadir:0,Izin:0,SDC:0,Sakit:0,Alfa:0};list.forEach(s=>{if(r[s.id])tot[r[s.id]]++});
   $('aInfo').textContent=list.length?`Daftar murid (${list.filter(s=>r[s.id]).length}/${list.length} tercatat)`:'Daftar murid';
   $('aSum').innerHTML=chips(tot);
-  $('aList').innerHTML=list.length?list.map(s=>`<div class="st"><div><b>${esc(s.name)}</b> <span class="mu">${esc(s.nis)}</span> <span class="mu">${tmx(tgl,s.id)}</span></div><div class="sc">${S.map(x=>`<button style="--c:${COL[x]}" class="${r[s.id]===x?'on':''}" data-s="${esc(s.id)}" data-v="${x}">${x}</button>`).join('')}</div></div>`).join(''):'<div class="mu">Belum ada murid di kelas ini. Tambahkan di tab Kelas &amp; Murid.</div>';
+  $('aList').innerHTML=list.length?list.map(s=>`<div class="st"><div><b>${esc(s.name)}</b> <span class="mu">${esc(s.nis)}</span> <span class="mu">${tmx(tgl,s.id)}</span>${aSel.size>1?` <span class="mu">· ${esc(cn(s.classId))}</span>`:''}</div><div class="sc">${S.map(x=>`<button style="--c:${COL[x]}" class="${r[s.id]===x?'on':''}" data-s="${esc(s.id)}" data-v="${x}">${x}</button>`).join('')}</div></div>`).join(''):'<div class="mu">Belum ada murid di kelas ini. Tambahkan di tab Kelas &amp; Murid.</div>';
 }
 $('aList').onclick=e=>{
   const b=e.target.closest('button[data-s]');if(!b)return;
@@ -79,9 +79,25 @@ $('aList').onclick=e=>{
 };
 $('alfaRest').onclick=async()=>{
   const t=$('aTgl').value,r=st.rec[t]||{};
-  await Promise.all(inClass($('aKelas').value).filter(s=>!r[s.id]).map(s=>putAtt(t,s,'Alfa')));
+  await Promise.all(absList().filter(s=>!r[s.id]).map(s=>putAtt(t,s,'Alfa')));
 };
-$('aKelas').onchange=renderAbs;$('aTgl').onchange=()=>{need();renderAbs()};
+const aSel=new Set();let aInit=false;
+const cn=id=>(st.classes.find(c=>c.id===id)||{}).name||'-';
+const absList=()=>st.students.filter(s=>aSel.has(s.classId)).sort((x,y)=>cn(x.classId).localeCompare(cn(y.classId))||x.name.localeCompare(y.name));
+function renderAChips(){
+  const ids=st.classes.map(c=>c.id);
+  [...aSel].forEach(i=>{if(!ids.includes(i))aSel.delete(i)});
+  if(!aInit&&ids.length){aSel.add(sortedCl()[0].id);aInit=true}
+  const all=ids.length>0&&ids.every(i=>aSel.has(i));
+  $('aKelasBox').innerHTML=ids.length?`<button class="kc${all?' on':''}" data-all="1">Semua kelas</button>`+sortedCl().map(c=>`<button class="kc${aSel.has(c.id)?' on':''}" data-k="${esc(c.id)}">${esc(c.name)}</button>`).join(''):'<span class="mu">Belum ada kelas. Tambahkan di tab Kelas &amp; Murid.</span>';
+}
+$('aKelasBox').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.all){const all=st.classes.every(c=>aSel.has(c.id));st.classes.forEach(c=>all?aSel.delete(c.id):aSel.add(c.id))}
+  else if(b.dataset.k){const k=b.dataset.k;aSel.has(k)?aSel.delete(k):aSel.add(k)}
+  renderAChips();renderAbs();
+};
+$('aTgl').onchange=()=>{need();renderAbs()};
 
 let scanLast='',lastAt=0,actx=null;
 function beep(ok){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=ok?880:220;g.gain.value=.1;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+.12)}catch(e){}}
@@ -89,15 +105,15 @@ function handleCode(code){
   code=String(code).trim();if(!code)return;
   const now=Date.now();if(code===scanLast&&now-lastAt<2500)return;scanLast=code;lastAt=now;
   const ms=st.students.filter(x=>x.nis===code),m=$('msg');
-  let s=ms.find(x=>x.classId===$('aKelas').value)||(ms.length===1?ms[0]:null);
-  if(!s&&ms.length>1){m.style.color='#e11d48';m.textContent='NIS '+code+' ada di '+ms.length+' kelas. Pilih kelas yang sedang diabsen dulu.';beep(false);return}
+  const inSel=ms.filter(x=>aSel.has(x.classId));let s=inSel.length===1?inSel[0]:(!inSel.length&&ms.length===1?ms[0]:null);
+  if(!s&&ms.length>1){m.style.color='#e11d48';m.textContent='NIS '+code+' dipakai di '+(inSel.length||ms.length)+' kelas. Pilih satu kelas saja dulu.';beep(false);return}
   if(!s){m.style.color='#e11d48';m.textContent='Kode '+code+' tidak terdaftar';beep(false);return}
   const c=st.classes.find(x=>x.id===s.classId);
   const out=$('scanMode').value==='out',t0=$('aTgl').value;
   if(out&&((st.rec[t0]||{})[s.id]!=='Hadir')){m.style.color='#e11d48';m.textContent=s.name+' belum tercatat masuk';beep(false);return}
   putAtt(t0,s,'Hadir',out?'out':'');
   m.style.color='#059669';m.textContent='✓ '+s.name+' ('+(c?c.name:'-')+') '+(out?'pulang':'hadir');beep(true);
-  if(s.classId!==$('aKelas').value){$('aKelas').value=s.classId;renderAbs()}
+  if(!aSel.has(s.classId)){aSel.add(s.classId);renderAChips();renderAbs()}
 }
 $('scanIn').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();handleCode(e.target.value);e.target.value=''}};
 let qr=null,camOn=false;
@@ -244,11 +260,28 @@ function dailyHtml(R){
     h+=`<tr><td>${i+1}</td><td>${esc(s.nis)}</td><td>${esc(s.name)}</td>${R.multi?`<td>${esc(R.cname(s.classId))}</td>`:''}<td>${esc(sesi())}</td><td>${esc(x.t||'-')}</td><td>${esc(x.o||'-')}</td><td style="color:${v?COL2[v]:'inherit'}"><b>${v?LBL[v]:'-'}</b></td></tr>`});
   return R.list.length?h:'<tr><td>Belum ada murid.</td></tr>';
 }
+function waMsg(R){
+  const d=fmt(R.a),r=st.rec[d]||{};
+  const tgl=R.a.toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  const g={Hadir:[],SDC:[],Izin:[],Sakit:[],Alfa:[],Belum:[]};
+  R.list.forEach(s=>{g[r[s.id]||'Belum'].push(s.name)});
+  const L=$('rLembaga').value.trim(),line='═══════════════';
+  let t='📅 *LAPORAN KEHADIRAN HARIAN*\n'+(L?'🏫 '+L+'\n':'')+'🗓️ Tanggal: '+tgl+'\n\n'+line+'\n📚 *Kelas: '+R.kelas+'*\n🕐 *'+sesi()+'*\n'+line+'\n';
+  [['Hadir','✅ HADIR'],['SDC','📝 SDC'],['Izin','✉️ IZIN'],['Sakit','🤒 SAKIT'],['Alfa','🚫 ALFA'],['Belum','❌ BELUM HADIR']].forEach(([k,h])=>{
+    if(g[k].length)t+='\n'+h+' ('+g[k].length+'):\n'+g[k].map((n,i)=>(i+1)+'. '+n).join('\n')+'\n';
+  });
+  const n=R.list.length,p=g.Hadir.length+g.SDC.length;
+  return t+'\n📊 Kehadiran (Hadir + SDC): '+p+' dari '+n+' murid ('+pc(p,n)+'%)';
+}
+function buildWa(R){
+  if(!R.list.length){$('waCard').hidden=true;return}
+  const t=waMsg(R);$('waCard').hidden=false;$('waText').value=t;$('waLink').href='https://wa.me/?text='+encodeURIComponent(t);
+}
 function renderLap(){
   if(!$('rTgl').value)return;
   const R=calc();$('rSum').innerHTML=chips(R.tot);
-  if(R.tipe==='harian'){$('rJudul').textContent='LAPORAN REKAPITULASI PRESENSI';$('rHead').innerHTML=hdr(R);$('rTbl').className='rk';$('rTbl').innerHTML=dailyHtml(R);return}
-  $('rHead').innerHTML='';$('rTbl').className='';$('rJudul').textContent=`Laporan ${R.tipe} ${R.kelas} · ${R.per}`;
+  if(R.tipe==='harian'){$('rJudul').textContent='LAPORAN REKAPITULASI PRESENSI';$('rHead').innerHTML=hdr(R);$('rTbl').className='rk';$('rTbl').innerHTML=dailyHtml(R);buildWa(R);return}
+  $('rHead').innerHTML='';$('rTbl').className='';$('waCard').hidden=true;$('rJudul').textContent=`Laporan ${R.tipe} ${R.kelas} · ${R.per}`;
   const row=(n,c,cls)=>{const t=S.reduce((p,x)=>p+c[x],0);
     return `<tr class="${cls||''}"><td>${n}</td>${S.map(x=>`<td style="color:${COL[x]}"><b>${c[x]}</b></td>`).join('')}<td>${t}</td></tr>`};
   let h=`<tr><th>Nama</th>${S.map(x=>`<th style="color:${COL[x]}">${x}</th>`).join('')}<th>Total</th></tr>`;
@@ -258,7 +291,19 @@ function renderLap(){
 }
 
 try{$('rSesi').value=localStorage.getItem('ckm2_sesi')||'KELOMPOK'}catch(e){}
-$('rSesi').oninput=()=>{try{localStorage.setItem('ckm2_sesi',$('rSesi').value)}catch(e){}renderLap()};$('rTipe').onchange=$('rTgl').onchange=$('rTgl2').onchange=()=>{$('rTgl2').hidden=$('rTipe').value!=='rentang';need();renderLap()};
+$('rSesi').oninput=()=>{try{localStorage.setItem('ckm2_sesi',$('rSesi').value)}catch(e){}renderLap()};try{const v=localStorage.getItem('ckm2_lembaga');$('rLembaga').value=v===null?'CKM 2':v}catch(e){$('rLembaga').value='CKM 2'}
+$('rLembaga').oninput=()=>{try{localStorage.setItem('ckm2_lembaga',$('rLembaga').value)}catch(e){}renderLap()};
+$('waCopy').onclick=async()=>{
+  const ta=$('waText');let ok=false;
+  try{await navigator.clipboard.writeText(ta.value);ok=true}catch(e){ta.focus();ta.select();try{ok=document.execCommand('copy')}catch(x){}}
+  flash(ok?'Teks disalin. Tempel di WhatsApp atau catatan.':'Gagal menyalin. Tekan lama teks lalu pilih Salin.',!ok);
+};
+$('waShare').onclick=async()=>{
+  const t=$('waText').value;
+  if(navigator.share){try{await navigator.share({text:t})}catch(e){if(e&&e.name!=='AbortError')flash('Bagikan gagal. Gunakan Salin teks.',true)}}
+  else flash('Fitur Bagikan tidak tersedia di browser ini. Gunakan Salin teks.',true);
+};
+$('rTipe').onchange=$('rTgl').onchange=$('rTgl2').onchange=()=>{$('rTgl2').hidden=$('rTipe').value!=='rentang';need();renderLap()};
 
 $('pdfBtn').onclick=async()=>{
   const J=window.jspdf&&window.jspdf.jsPDF;
@@ -295,7 +340,7 @@ $('pdfBtn').onclick=async()=>{
   catch(e){if(!e||e.code!=='declined')flash('PDF gagal disimpan'+(e&&e.message?': '+e.message:''),true)}
 };
 
-function renderAll(){fillSelects();renderKChips();need();renderAbs();renderMur();renderLap();renderUsers()}
+function renderAll(){fillSelects();renderKChips();renderAChips();need();renderAbs();renderMur();renderLap();renderUsers()}
 
 let usr=null,adm0=false,sess=null,usersReady=false,claudeReady=false,fails=0,lockUntil=0;
 const b64=u=>btoa(String.fromCharCode(...u));
