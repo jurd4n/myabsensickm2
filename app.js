@@ -55,7 +55,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   if(b.dataset.t!=='abs')stopCam();renderAll();
 });
 function fillSelects(){
-  ['aKelas','mKelas','lKelas','rKelas','iKelas'].forEach(id=>{
+  ['aKelas','mKelas','lKelas','iKelas'].forEach(id=>{
     const el=$(id),cur=el.value;
     el.innerHTML=st.classes.length?st.classes.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join(''):'<option value="">(belum ada kelas)</option>';
     if(st.classes.some(c=>c.id===cur))el.value=cur;
@@ -129,9 +129,10 @@ $('mAdd').onclick=async()=>{
   e.textContent='';
   if(await putItem('students',{id:uid(),name:n,nis:c,classId:k})){$('mNama').value='';$('mNis').value='';$('mNama').focus()}
 };
+let editId=null;
 function renderMur(){
   const l=inClass($('lKelas').value);
-  $('mList').innerHTML=l.length?l.map((s,i)=>`<div class="st" style="flex-direction:row;justify-content:space-between;align-items:center"><span>${i+1}. <b>${esc(s.name)}</b> <span class="mu">${esc(s.nis)}</span></span><button class="dg" data-d="${esc(s.id)}">Hapus</button></div>`).join(''):'<div class="mu">Belum ada murid.</div>';
+  $('mList').innerHTML=l.length?l.map((s,i)=>`<div class="st" style="flex-direction:row;justify-content:space-between;align-items:center">${editId===s.id?`<span style="display:flex;gap:6px;flex-wrap:wrap;flex:1"><input data-e="n" value="${esc(s.name)}" style="flex:2 1 140px"><input data-e="i" value="${esc(s.nis)}" style="flex:1 1 100px"></span><span style="display:flex;gap:6px"><button class="pr" data-sv="${esc(s.id)}">Simpan</button><button data-cx="1">Batal</button></span>`:`<span>${i+1}. <b>${esc(s.name)}</b> <span class="mu">${esc(s.nis)}</span></span><span style="display:flex;gap:6px"><button data-ed="${esc(s.id)}">Edit</button><button class="dg" data-d="${esc(s.id)}">Hapus</button></span>`}</div>`).join(''):'<div class="mu">Belum ada murid.</div>';
 }
 $('mList').onclick=async e=>{
   const b=e.target.closest('button[data-d]');if(!b)return;
@@ -183,6 +184,18 @@ async function doImport(){
   }
   o.textContent='Selesai: '+n+' murid berhasil diimpor.';$('iText').value='';
 }
+$('mList').addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.ed){editId=b.dataset.ed;renderMur();return}
+  if(b.dataset.cx){editId=null;renderMur();return}
+  if(b.dataset.sv){
+    const row=b.closest('.st'),s=st.students.find(x=>x.id===b.dataset.sv);if(!s)return;
+    const n=row.querySelector('[data-e="n"]').value.trim(),c=row.querySelector('[data-e="i"]').value.trim();
+    if(!n||!c){flash('Nama dan NIS wajib diisi.',true);return}
+    if(st.students.some(x=>x.id!==s.id&&x.classId===s.classId&&x.nis===c)){flash('NIS itu sudah dipakai murid lain di kelas ini.',true);return}
+    if(await putItem('students',{...s,name:n,nis:c})){editId=null;renderMur();flash('Data murid diperbarui')}
+  }
+});
 $('lKelas').onchange=renderMur;
 
 /* ---------- Laporan ---------- */
@@ -193,14 +206,31 @@ function range(){
   if(t==='rentang'){a=new Date($('rTgl').value+'T00:00');b=new Date(($('rTgl2').value||$('rTgl').value)+'T00:00');if(b<a){const z=a;a=b;b=z}}
   return[a,b];
 }
+const rSel=new Set();let rInit=false;
+const sortedCl=()=>st.classes.slice().sort((a,b)=>a.name.localeCompare(b.name));
+function renderKChips(){
+  const ids=st.classes.map(c=>c.id);
+  [...rSel].forEach(i=>{if(!ids.includes(i))rSel.delete(i)});
+  if(!rInit&&ids.length){rSel.add(sortedCl()[0].id);rInit=true}
+  const all=ids.length>0&&ids.every(i=>rSel.has(i));
+  $('rKelasBox').innerHTML=ids.length?`<button class="kc${all?' on':''}" data-all="1">Semua kelas</button>`+sortedCl().map(c=>`<button class="kc${rSel.has(c.id)?' on':''}" data-k="${esc(c.id)}">${esc(c.name)}</button>`).join(''):'<span class="mu">Belum ada kelas.</span>';
+}
+$('rKelasBox').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.all){const all=st.classes.every(c=>rSel.has(c.id));st.classes.forEach(c=>all?rSel.delete(c.id):rSel.add(c.id))}
+  else if(b.dataset.k){const k=b.dataset.k;rSel.has(k)?rSel.delete(k):rSel.add(k)}
+  renderKChips();renderLap();
+};
 function calc(){
-  const kid=$('rKelas').value,list=inClass(kid),[a,b]=range(),k=st.classes.find(c=>c.id===kid);
+  const ids=[...rSel].filter(id=>st.classes.some(c=>c.id===id)),[a,b]=range();
+  const cname=id=>(st.classes.find(c=>c.id===id)||{}).name||'-';
+  const list=st.students.filter(s=>ids.includes(s.classId)).sort((x,y)=>cname(x.classId).localeCompare(cname(y.classId))||x.name.localeCompare(y.name));
   const L=d=>d.toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'});
   const cnt={},tot={Hadir:0,Izin:0,SDC:0,Sakit:0,Alfa:0};list.forEach(s=>cnt[s.id]={Hadir:0,Izin:0,SDC:0,Sakit:0,Alfa:0});
   for(let x=new Date(a);x<=b;x.setDate(x.getDate()+1)){const r=st.rec[fmt(x)];if(!r)continue;list.forEach(s=>{if(r[s.id])cnt[s.id][r[s.id]]++})}
   list.forEach(s=>S.forEach(x=>tot[x]+=cnt[s.id][x]));
   const tipe=$('rTipe').value;
-  return{list,cnt,tot,a,kelas:k?k.name:'-',tipe,per:tipe==='harian'?L(a):L(a)+' – '+L(b)};
+  return{list,cnt,tot,a,kelas:ids.map(cname).join(', ')||'-',multi:ids.length>1,cname,tipe,per:tipe==='harian'?L(a):L(a)+' – '+L(b)};
 }
 const LBL={Hadir:'HADIR',Izin:'IZIN',SDC:'SDC',Sakit:'SAKIT',Alfa:'ALPHA'};
 const COL2={Hadir:'#2e7d32',Izin:'#f57c00',SDC:'#7b1fa2',Sakit:'#c28a00',Alfa:'#d32f2f'};
@@ -209,9 +239,9 @@ const sesi=()=>($('rSesi').value.trim()||'KELOMPOK');
 const bulan=d=>d.toLocaleDateString('id-ID',{month:'long',year:'numeric'});
 function hdr(R){return `Kelas: ${esc(R.kelas)}<br>Sesi: ${esc(sesi())}<br>Semester: ${esc(bulan(R.a))}<br>Tanggal: ${esc(R.per)}`}
 function dailyHtml(R){
-  const d=fmt(R.a);let h='<tr><th>No</th><th>NIS</th><th>Nama Siswa</th><th>Sesi</th><th>Masuk</th><th>Pulang</th><th>Status</th></tr>';
+  const d=fmt(R.a);let h='<tr><th>No</th><th>NIS</th><th>Nama Siswa</th>'+(R.multi?'<th>Kelas</th>':'')+'<th>Sesi</th><th>Masuk</th><th>Pulang</th><th>Status</th></tr>';
   R.list.forEach((s,i)=>{const v=(st.rec[d]||{})[s.id],x=((st.tm||{})[d]||{})[s.id]||{};
-    h+=`<tr><td>${i+1}</td><td>${esc(s.nis)}</td><td>${esc(s.name)}</td><td>${esc(sesi())}</td><td>${esc(x.t||'-')}</td><td>${esc(x.o||'-')}</td><td style="color:${v?COL2[v]:'inherit'}"><b>${v?LBL[v]:'-'}</b></td></tr>`});
+    h+=`<tr><td>${i+1}</td><td>${esc(s.nis)}</td><td>${esc(s.name)}</td>${R.multi?`<td>${esc(R.cname(s.classId))}</td>`:''}<td>${esc(sesi())}</td><td>${esc(x.t||'-')}</td><td>${esc(x.o||'-')}</td><td style="color:${v?COL2[v]:'inherit'}"><b>${v?LBL[v]:'-'}</b></td></tr>`});
   return R.list.length?h:'<tr><td>Belum ada murid.</td></tr>';
 }
 function renderLap(){
@@ -222,11 +252,11 @@ function renderLap(){
   const row=(n,c,cls)=>{const t=S.reduce((p,x)=>p+c[x],0);
     return `<tr class="${cls||''}"><td>${n}</td>${S.map(x=>`<td style="color:${COL[x]}"><b>${c[x]}</b></td>`).join('')}<td>${t}</td></tr>`};
   let h=`<tr><th>Nama</th>${S.map(x=>`<th style="color:${COL[x]}">${x}</th>`).join('')}<th>Total</th></tr>`;
-  R.list.forEach(s=>h+=row(esc(s.name),R.cnt[s.id]));
+  R.list.forEach(s=>h+=row(esc(s.name)+(R.multi?` <small>(${esc(R.cname(s.classId))})</small>`:''),R.cnt[s.id]));
   if(R.list.length)h+=row('Seluruh kelas',R.tot,'tot');
   $('rTbl').innerHTML=R.list.length?h:'<tr><td>Belum ada murid.</td></tr>';
 }
-$('rKelas').onchange=renderLap;
+
 try{$('rSesi').value=localStorage.getItem('ckm2_sesi')||'KELOMPOK'}catch(e){}
 $('rSesi').oninput=()=>{try{localStorage.setItem('ckm2_sesi',$('rSesi').value)}catch(e){}renderLap()};$('rTipe').onchange=$('rTgl').onchange=$('rTgl2').onchange=()=>{$('rTgl2').hidden=$('rTipe').value!=='rentang';need();renderLap()};
 
@@ -241,9 +271,9 @@ $('pdfBtn').onclick=async()=>{
     doc.setTextColor(20);doc.setFontSize(13);doc.setFont('helvetica','bold');doc.text('LAPORAN REKAPITULASI PRESENSI',40,44);
     doc.setFont('helvetica','normal');doc.setFontSize(10);
     [`Kelas: ${R.kelas}`,`Sesi: ${sesi()}`,`Semester: ${bulan(R.a)}`,`Tanggal: ${R.per}`].forEach((t,i)=>doc.text(t,40,60+i*13));
-    const rows=R.list.map((s,i)=>{const x=((st.tm||{})[d]||{})[s.id]||{},v=(st.rec[d]||{})[s.id];return[i+1,s.nis,s.name,sesi(),x.t||'-',x.o||'-',v?LBL[v]:'-']});
-    doc.autoTable({startY:118,head:[['No','NIS','Nama Siswa','Sesi','Masuk','Pulang','Status']],body:rows,theme:'plain',styles:{fontSize:9,cellPadding:4,lineColor:[170,170,170],lineWidth:{bottom:0.5}},headStyles:{fillColor:[26,115,232],textColor:255,fontStyle:'bold'},
-      didParseCell:h=>{if(h.section==='body'&&h.column.index===6){const v=(st.rec[d]||{})[R.list[h.row.index].id];if(v){h.cell.styles.textColor=RGB[v];h.cell.styles.fontStyle='bold'}}}});
+    const rows=R.list.map((s,i)=>{const x=((st.tm||{})[d]||{})[s.id]||{},v=(st.rec[d]||{})[s.id];return[i+1,s.nis,s.name,...(R.multi?[R.cname(s.classId)]:[]),sesi(),x.t||'-',x.o||'-',v?LBL[v]:'-']});
+    doc.autoTable({startY:118,head:[['No','NIS','Nama Siswa',...(R.multi?['Kelas']:[]),'Sesi','Masuk','Pulang','Status']],body:rows,theme:'plain',styles:{fontSize:9,cellPadding:4,lineColor:[170,170,170],lineWidth:{bottom:0.5}},headStyles:{fillColor:[26,115,232],textColor:255,fontStyle:'bold'},
+      didParseCell:h=>{if(h.section==='body'&&h.column.index===(R.multi?7:6)){const v=(st.rec[d]||{})[R.list[h.row.index].id];if(v){h.cell.styles.textColor=RGB[v];h.cell.styles.fontStyle='bold'}}}});
     const y=doc.lastAutoTable.finalY+18,tt=S.reduce((p,x)=>p+R.tot[x],0);
     doc.setFontSize(11);doc.setTextColor(26,115,232);doc.text('Persentase kehadiran seluruh kelas: '+pc(R.tot.Hadir+R.tot.SDC,tt)+'%',40,y);
     doc.setFontSize(8);doc.setTextColor(120);doc.text('Persentase kehadiran = (Hadir + SDC) ÷ jumlah murid tercatat × 100. Dicetak: '+new Date().toLocaleString('id-ID'),40,y+16);
@@ -254,7 +284,7 @@ $('pdfBtn').onclick=async()=>{
   doc.setFontSize(16);doc.setTextColor(79,70,229);doc.text('Laporan Absensi CKM2',40,44);
   doc.setFontSize(10);doc.setTextColor(60);doc.text(`Kelas: ${R.kelas}   |   Periode ${R.tipe}: ${R.per}`,40,62);
   const T=c=>S.reduce((p,x)=>p+c[x],0),cell=(c,x)=>c[x];
-  const body=R.list.map((s,i)=>[i+1,s.name,...S.map(x=>cell(R.cnt[s.id],x)),T(R.cnt[s.id])]);
+  const body=R.list.map((s,i)=>[i+1,s.name+(R.multi?' ('+R.cname(s.classId)+')':''),...S.map(x=>cell(R.cnt[s.id],x)),T(R.cnt[s.id])]);
   body.push(['','Seluruh kelas',...S.map(x=>cell(R.tot,x)),T(R.tot)]);
   doc.autoTable({startY:76,head:[['No','Nama',...S,'Total']],body,styles:{fontSize:9,halign:'center'},columnStyles:{1:{halign:'left'}},headStyles:{fillColor:[79,70,229]},alternateRowStyles:{fillColor:[243,244,255]},
     didParseCell:d=>{if(d.section==='body'&&d.row.index===body.length-1){d.cell.styles.fontStyle='bold';d.cell.styles.fillColor=[224,231,255]}}});
@@ -265,7 +295,7 @@ $('pdfBtn').onclick=async()=>{
   catch(e){if(!e||e.code!=='declined')flash('PDF gagal disimpan'+(e&&e.message?': '+e.message:''),true)}
 };
 
-function renderAll(){fillSelects();need();renderAbs();renderMur();renderLap();renderUsers()}
+function renderAll(){fillSelects();renderKChips();need();renderAbs();renderMur();renderLap();renderUsers()}
 
 let usr=null,adm0=false,sess=null,usersReady=false,claudeReady=false,fails=0,lockUntil=0;
 const b64=u=>btoa(String.fromCharCode(...u));
