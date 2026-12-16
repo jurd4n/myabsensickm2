@@ -23,13 +23,13 @@ function rmItem(k,id){
   if(cloud)return safe(cloud.collection(k).doc(id).delete());
   st[k]=st[k].filter(x=>x.id!==id);saveLocal();renderAll();return true;
 }
-function putAtt(d,s,v,o){
+function putAtt(d,s,v,o,fix){
   const id=d+'_'+s.id,tm=((st.tm||{})[d]||{})[s.id]||{},n=new Date(),hm=String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0');
-  const t=v==='Hadir'?(tm.t||hm):'',p=v==='Hadir'?(o==='out'?hm:(tm.o||'')):'';
+  const t=fix?(fix.t||''):(v==='Hadir'?(tm.t||hm):''),p=fix?(fix.o||''):(v==='Hadir'?(o==='out'?hm:(tm.o||'')):'');
   if(cloud){const r=cloud.collection('att').doc(id);return safe(v?r.set({d,m:d.slice(0,7),sid:s.id,cid:s.classId,s:v,t,o:p}):r.delete())}
   st.rec[d]=st.rec[d]||{};st.tm=st.tm||{};st.tm[d]=st.tm[d]||{};
   if(v){st.rec[d][s.id]=v;st.tm[d][s.id]={t,o:p}}else{delete st.rec[d][s.id];delete st.tm[d][s.id]}
-  saveLocal();renderAbs();renderLap();return true;
+  if(!quiet){saveLocal();renderAbs();renderLap()}return true;
 }
 async function purge(f,v){
   if(!cloud){Object.values(st.rec).forEach(r=>{if(f==='sid')delete r[v]});return}
@@ -341,6 +341,81 @@ function renderLap(){
 try{$('rSesi').value=localStorage.getItem('ckm2_sesi')||'KELOMPOK'}catch(e){}
 $('rSesi').oninput=()=>{try{localStorage.setItem('ckm2_sesi',$('rSesi').value)}catch(e){}renderLap()};try{const v=localStorage.getItem('ckm2_lembaga');$('rLembaga').value=v===null?'CKM 2':v}catch(e){$('rLembaga').value='CKM 2'}
 $('rLembaga').oninput=()=>{try{localStorage.setItem('ckm2_lembaga',$('rLembaga').value)}catch(e){}renderLap()};
+let quiet=false;
+const toCsv=rows=>'\uFEFF'+rows.map(r=>r.map(c=>{c=String(c==null?'':c);return /[";\n\r]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c}).join(';')).join('\r\n');
+async function saveCsv(name,rows){
+  if(!dls){flash('Unduhan tidak tersedia di tampilan ini.',true);return}
+  try{await dls.save({filename:name.replace(/[^A-Za-z0-9._-]+/g,'-'),data:new Blob([toCsv(rows)],{type:'text/csv;charset=utf-8'})});flash('File CSV siap disimpan')}
+  catch(e){if(!e||e.code!=='declined')flash('Gagal menyimpan CSV'+(e&&e.message?': '+e.message:''),true)}
+}
+$('expData').onclick=()=>{
+  if(!$('rTgl').value){flash('Pilih tanggal dulu.',true);return}
+  const R=calc(),[a,b]=range(),rows=[['Tanggal','Kelas','NIS','Nama','Status','Masuk','Pulang']];
+  for(let x=new Date(a);x<=b;x.setDate(x.getDate()+1)){
+    const d=fmt(x),r=st.rec[d];if(!r)continue;
+    R.list.forEach(s=>{if(r[s.id]){const t=((st.tm||{})[d]||{})[s.id]||{};rows.push([d,R.cname(s.classId),s.nis,s.name,r[s.id],t.t||'',t.o||''])}});
+  }
+  if(rows.length<2){flash('Tidak ada data absensi pada periode dan kelas terpilih.',true);return}
+  saveCsv('Absensi-'+fmt(a)+'_'+fmt(b)+'.csv',rows);
+};
+$('expRekap').onclick=()=>{
+  if(!$('rTgl').value){flash('Pilih tanggal dulu.',true);return}
+  const R=calc();
+  if(!R.list.length){flash('Pilih kelas yang ada muridnya dulu.',true);return}
+  const rows=[['Kelas','NIS','Nama',...S,'Total']],T=S.reduce((p,x)=>p+R.tot[x],0);
+  R.list.forEach(s=>{const c=R.cnt[s.id];rows.push([R.cname(s.classId),s.nis,s.name,...S.map(x=>c[x]),S.reduce((p,x)=>p+c[x],0)])});
+  rows.push(['','','SELURUH KELAS',...S.map(x=>R.tot[x]),T]);
+  rows.push(['','','Persentase kehadiran (Hadir + SDC)',pc(R.tot.Hadir+R.tot.SDC,T)+'%']);
+  saveCsv('Rekap-'+R.tipe+'-'+fmt(R.a)+'.csv',rows);
+};
+const SM={h:'Hadir',hadir:'Hadir',i:'Izin',izin:'Izin',s:'Sakit',sakit:'Sakit',a:'Alfa',alfa:'Alfa',alpha:'Alfa',sdc:'SDC'};
+function pDate(x){
+  x=String(x||'').trim();let m;
+  if(m=x.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');
+  if(m=x.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/))return m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');
+  return null;
+}
+const pTime=x=>{const m=String(x||'').match(/^(\d{1,2})[:.](\d{2})/);return m?m[1].padStart(2,'0')+':'+m[2]:''};
+let aiPend=null;
+$('aiFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$('aiText').value=String(r.result).replace(/^\uFEFF/,'');previewAI()};r.onerror=()=>flash('File tidak bisa dibaca',true);r.readAsText(f);e.target.value=''};
+$('aiPrev').onclick=previewAI;
+function previewAI(){
+  const rows=parseCsv($('aiText').value),o=$('aiOut');aiPend=null;
+  if(!rows.length){o.textContent='Belum ada data. Pilih file CSV atau tempel isinya.';return}
+  const h=rows[0].map(c=>c.toLowerCase()),ix=re=>h.findIndex(c=>re.test(c));
+  let iD=ix(/^(tanggal|tgl|date)/),iK=ix(/^kelas/),iN=ix(/^(nis|nisn|kode|barcode|no\.? ?induk)/),iS=ix(/^status/),iM=ix(/^masuk/),iP=ix(/^pulang/);
+  const hasH=iD>=0&&iN>=0&&iS>=0;
+  if(!hasH){iD=0;iK=1;iN=2;iS=4;iM=5;iP=6}
+  const nz=n=>String(n).replace(/^0+/,''),byN=new Map(),byZ=new Map();
+  const add=(m,k,s)=>{const a=m.get(k)||[];a.push(s);m.set(k,a)};
+  st.students.forEach(s=>{add(byN,s.nis,s);add(byZ,nz(s.nis),s)});
+  const cands=n=>{let a=byN.get(n);if(!a||!a.length)a=byZ.get(nz(n));return a||[]};
+  const seen=new Map(),skip=[];let dmin='9999-99-99',dmax='0000-00-00';
+  rows.slice(hasH?1:0).slice(0,5000).forEach((r,i)=>{
+    const ln=i+(hasH?2:1),d=pDate(r[iD]),nis=(r[iN]||'').trim(),kn=iK>=0?(r[iK]||'').trim().toLowerCase():'',v=SM[String(r[iS]||'').trim().toLowerCase()];
+    if(!d||isNaN(new Date(d+'T00:00'))){skip.push('Baris '+ln+': tanggal tidak valid');return}
+    if(!nis){skip.push('Baris '+ln+': NIS kosong');return}
+    if(!v){skip.push('Baris '+ln+': status tidak dikenal ('+(r[iS]||'kosong')+')');return}
+    let c=cands(nis);if(kn)c=c.filter(s=>cn(s.classId).toLowerCase()===kn);
+    if(!c.length){skip.push('Baris '+ln+': murid NIS '+nis+(kn?' di kelas '+r[iK]:'')+' tidak ditemukan');return}
+    if(c.length>1){skip.push('Baris '+ln+': NIS '+nis+' ada di beberapa kelas, isi kolom Kelas');return}
+    seen.set(d+'|'+c[0].id,{d,s:c[0],v,t:v==='Hadir'?pTime(r[iM]):'',o:v==='Hadir'?pTime(r[iP]):''});
+    if(d<dmin)dmin=d;if(d>dmax)dmax=d;
+  });
+  const ok=[...seen.values()];aiPend=ok;
+  o.innerHTML='<b>'+ok.length+'</b> data siap diimpor'+(ok.length?' ('+dmin+' s.d. '+dmax+', '+new Set(ok.map(x=>x.s.id)).size+' murid)':'')+'. Dilewati: '+skip.length+'.'
+   +(skip.length?'<div>'+skip.slice(0,5).map(esc).join('<br>')+(skip.length>5?'<br>…':'')+'</div>':'')
+   +(ok.length?'<button id="aiGo" class="pr" style="margin-top:8px">Impor '+ok.length+' data</button>':'');
+  const g=$('aiGo');if(g)g.onclick=doImportAI;
+}
+async function doImportAI(){
+  if(!aiPend)return;const o=$('aiOut'),ok=aiPend;aiPend=null;const g=$('aiGo');if(g)g.disabled=true;
+  o.textContent='Mengimpor…';quiet=!cloud;let n=0;
+  try{await inChunks(ok,async x=>{if(await putAtt(x.d,x.s,x.v,'',{t:x.t,o:x.o}))n++})}
+  finally{quiet=false;if(!cloud){saveLocal();renderAbs();renderLap()}}
+  o.textContent='Selesai: '+n+' dari '+ok.length+' data diimpor'+(n<ok.length?'. Sebagian gagal disimpan.':'.');
+  if(n===ok.length)$('aiText').value='';
+}
 $('waCopy').onclick=async()=>{
   const ta=$('waText');let ok=false;
   try{await navigator.clipboard.writeText(ta.value);ok=true}catch(e){ta.focus();ta.select();try{ok=document.execCommand('copy')}catch(x){}}
