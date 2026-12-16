@@ -116,6 +116,27 @@ function handleCode(code){
   if(!aSel.has(s.classId)){aSel.add(s.classId);renderAChips();renderAbs()}
 }
 $('scanIn').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();handleCode(e.target.value);e.target.value=''}};
+let wl=null,wasCam=false;
+const fineP=()=>window.matchMedia&&matchMedia('(pointer:fine)').matches;
+const canFocus=()=>fineP()&&!camOn&&!document.hidden&&$('login').hidden&&$('abs').classList.contains('on');
+async function lockScreen(){
+  const info=$('wlInfo');
+  if(!$('keepAwake').checked||document.hidden)return;
+  if(!('wakeLock' in navigator)){info.textContent='Browser ini tidak mendukung penahan layar. Atur waktu layar mati di pengaturan perangkat.';return}
+  try{if(!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}info.textContent='Layar tetap menyala selama halaman ini terbuka dan terlihat.'}
+  catch(e){info.textContent='Penahan layar tidak diizinkan di halaman ini. Atur waktu layar mati di pengaturan perangkat.'}
+}
+function unlockScreen(){if(wl){wl.release().catch(()=>{});wl=null}$('wlInfo').textContent=''}
+try{if(localStorage.getItem('ckm2_awake')==='0')$('keepAwake').checked=false}catch(e){}
+$('keepAwake').onchange=()=>{try{localStorage.setItem('ckm2_awake',$('keepAwake').checked?'1':'0')}catch(e){}$('keepAwake').checked?lockScreen():unlockScreen()};
+document.addEventListener('visibilitychange',async()=>{
+  if(document.hidden){wasCam=camOn;return}
+  lockScreen();
+  if(wasCam){wasCam=false;await stopCam();await startCam();if(camOn){$('msg').style.color='#059669';$('msg').textContent='Kamera dilanjutkan otomatis.'}}
+  else if(canFocus())$('scanIn').focus();
+});
+window.addEventListener('focus',()=>{if(canFocus())$('scanIn').focus()});
+lockScreen();
 let qr=null,camOn=false;
 async function startCam(){
   if(typeof Html5Qrcode==='undefined'){$('msg').style.color='#e11d48';$('msg').textContent='Library kamera gagal dimuat';return}
