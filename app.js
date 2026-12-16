@@ -91,13 +91,40 @@ function renderAChips(){
   const all=ids.length>0&&ids.every(i=>aSel.has(i));
   $('aKelasBox').innerHTML=ids.length?`<button class="kc${all?' on':''}" data-all="1">Semua kelas</button>`+sortedCl().map(c=>`<button class="kc${aSel.has(c.id)?' on':''}" data-k="${esc(c.id)}">${esc(c.name)}</button>`).join(''):'<span class="mu">Belum ada kelas. Tambahkan di tab Kelas &amp; Murid.</span>';
 }
-$('aKelasBox').onclick=e=>{
+$('aKelasBox').onclick=e=>{$('delBox').hidden=true;
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.all){const all=st.classes.every(c=>aSel.has(c.id));st.classes.forEach(c=>all?aSel.delete(c.id):aSel.add(c.id))}
   else if(b.dataset.k){const k=b.dataset.k;aSel.has(k)?aSel.delete(k):aSel.add(k)}
   renderAChips();renderAbs();
 };
-$('aTgl').onchange=()=>{need();renderAbs()};
+async function inChunks(arr,fn){for(let i=0;i<arr.length;i+=20)await Promise.all(arr.slice(i,i+20).map(fn))}
+$('bulkGo').onclick=async()=>{
+  const b=$('bulkGo'),t=$('aTgl').value,r=st.rec[t]||{},list=absList(),v=$('bulkSt').value,empty=$('bulkScope').value==='empty';
+  if(!list.length){flash('Pilih kelas yang ada muridnya dulu.',true);return}
+  const target=empty?list.filter(s=>!r[s.id]):list;
+  if(!target.length){flash('Semua murid sudah tercatat.');return}
+  const over=target.filter(s=>r[s.id]&&r[s.id]!==v).length;
+  if(over&&!b.dataset.c){b.dataset.c=1;b.textContent='Timpa '+over+' data? Klik lagi';setTimeout(()=>{delete b.dataset.c;b.textContent='Tandai semua'},4000);return}
+  delete b.dataset.c;b.textContent='Tandai semua';b.disabled=true;
+  await inChunks(target,s=>putAtt(t,s,v));
+  b.disabled=false;flash(target.length+' murid ditandai '+v+'.');
+};
+$('delAbs').onclick=()=>{
+  const t=$('aTgl').value,r=st.rec[t]||{},list=absList(),n=list.filter(s=>r[s.id]).length;
+  if(!list.length){flash('Pilih kelas yang ada muridnya dulu.',true);return}
+  if(!n){flash('Tidak ada hasil absensi pada tanggal ini untuk kelas terpilih.');return}
+  const tgl=new Date(t+'T00:00').toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  $('delMsg').innerHTML='Hapus hasil absensi <b>'+n+' murid</b> (kelas '+esc([...aSel].map(cn).join(', '))+') pada <b>'+esc(tgl)+'</b>?<br><span class="mu">Tindakan ini tidak bisa dibatalkan.</span>';
+  $('delBox').hidden=false;
+};
+$('delNo').onclick=()=>{$('delBox').hidden=true};
+$('delYes').onclick=async()=>{
+  const t=$('aTgl').value,r=st.rec[t]||{},ts=absList().filter(s=>r[s.id]);
+  $('delYes').disabled=true;
+  await inChunks(ts,s=>putAtt(t,s,null));
+  $('delYes').disabled=false;$('delBox').hidden=true;flash('Hasil absensi '+ts.length+' murid dihapus.');
+};
+$('aTgl').onchange=()=>{$('delBox').hidden=true;need();renderAbs()};
 
 let scanLast='',lastAt=0,actx=null;
 function beep(ok){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=ok?880:220;g.gain.value=.1;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+.12)}catch(e){}}
